@@ -113,7 +113,7 @@ function Filter({ label, values, counts, selected, onChange }) {
         {selected.length ? `${label} · ${selected.length}` : label}
         <ChevronDown size={13} />
       </summary>
-      <div className="dropdown-content z-20 mt-2 w-58 rounded-xl border border-base-300 bg-base-100 p-3 shadow-xl">
+      <div className="dropdown-content surface-enter z-20 mt-2 w-58 rounded-xl border border-base-300 bg-base-100 p-3 shadow-xl">
         {values.map((value) => (
           <label
             key={value}
@@ -260,7 +260,7 @@ function SearchBox({ query, setQuery, results, onSelect, ready }) {
 
   return (
     <div
-      className="relative w-full max-w-md"
+      className="relative w-full min-w-0 max-w-md"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           closeSuggestions();
@@ -315,7 +315,7 @@ function SearchBox({ query, setQuery, results, onSelect, ready }) {
         </div>
       </div>
       {expanded && (
-        <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-xl">
+        <div className="surface-enter absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-xl">
           <div
             className="border-b border-base-200 px-3 py-2 text-xs font-semibold text-base-content/55"
             aria-live="polite"
@@ -401,7 +401,7 @@ function SearchResults({ query, results, onOpen, ready }) {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="eyebrow">Across UGC, livestreams and archive</p>
-          <h2 className="section-title mt-1">
+          <h2 className="section-title mt-1 wrap-anywhere">
             Search results for “{query.trim()}”
           </h2>
         </div>
@@ -500,7 +500,7 @@ function DealCard({ deal, onOpen, onDrag }) {
       }}
     >
       <div className="flex items-start justify-between gap-2">
-        <h4 className="font-semibold leading-snug text-base-content">
+        <h4 className="min-w-0 wrap-anywhere font-semibold leading-snug text-base-content">
           {deal.brand}
         </h4>
         <Pencil
@@ -671,7 +671,7 @@ function Calendar({ deals, month, setMonth, onOpen, ready }) {
               disabled={!ready}
               aria-haspopup="dialog"
               aria-label={`${dayLabel(date)}, ${events.length} ${events.length === 1 ? "deadline" : "deadlines"}`}
-              className={`flex min-h-21 min-w-0 flex-col items-start border-t border-base-200 p-1.5 text-left enabled:hover:bg-base-200/70 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary ${date.getMonth() !== index ? "bg-base-200/40 text-base-content/45" : ""}`}
+              className={`flex min-h-13 min-w-0 flex-col items-center border-t border-base-200 p-1 text-left sm:min-h-21 sm:items-start sm:p-1.5 enabled:hover:bg-base-200/70 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary ${date.getMonth() !== index ? "bg-base-200/40 text-base-content/45" : ""}`}
               onClick={() => {
                 setPreviewDate(date);
                 previewDialog.current?.showModal();
@@ -682,17 +682,18 @@ function Calendar({ deals, month, setMonth, onOpen, ready }) {
               >
                 {date.getDate()}
               </span>
+              {!!events.length && <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold text-primary sm:hidden" aria-hidden="true">{events.length}</span>}
               {events.slice(0, 3).map((deal) => (
                   <span
                     key={deal.id}
-                    className={`mb-0.5 block w-full truncate rounded px-1 text-left text-[10px] ${isOverdue(deal) ? "bg-error/15 text-error" : "bg-primary/10 text-primary"}`}
+                    className={`mb-0.5 hidden w-full truncate rounded px-1 text-left text-[10px] sm:block ${isOverdue(deal) ? "bg-error/15 text-error" : "bg-primary/10 text-primary"}`}
                     title={deal.brand}
                   >
                     {deal.brand}
                   </span>
                 ))}
               {events.length > 3 && (
-                <span className="text-[10px] opacity-60">
+                <span className="hidden text-[10px] opacity-60 sm:inline">
                   +{events.length - 3} more
                 </span>
               )}
@@ -1321,14 +1322,14 @@ function IntegrationsDrawer({ onClose, onInstagramUnlocked, onInstagramLocked })
   };
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/35" onClick={onClose} />
+      <div className="workspace-backdrop fixed inset-0 z-40 bg-black/35" onClick={onClose} />
       <aside
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-base-100 shadow-2xl"
+        className="workspace-drawer fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-base-100 shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-label="Integrations"
       >
-        <div className="flex items-start justify-between border-b border-base-300 p-5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-base-300 p-4 sm:p-5">
           <div>
             <p className="eyebrow">Workspace</p>
             <h2 className="section-title mt-1 flex items-center gap-2">
@@ -1347,7 +1348,7 @@ function IntegrationsDrawer({ onClose, onInstagramUnlocked, onInstagramLocked })
             <X size={18} />
           </button>
         </div>
-        <div className="space-y-3 overflow-y-auto p-5">
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-5">
           <IntegrationCard
             name="Gmail"
             icon={Mail}
@@ -1438,14 +1439,14 @@ function DealDrawer({
   const notes = historyAt < 0 ? body : body?.slice(0, historyAt);
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/35" onClick={onClose} />
+      <div className="workspace-backdrop fixed inset-0 z-40 bg-black/35" onClick={onClose} />
       <aside
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-base-100 shadow-2xl"
+        className="workspace-drawer fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-base-100 shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-label={deal.brand}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-base-300 p-5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-base-300 p-4 sm:p-5">
           <div className="min-w-0">
             <p className="eyebrow">Collaboration details</p>
             <h2 className="break-words font-display text-2xl font-semibold">
@@ -1460,8 +1461,8 @@ function DealDrawer({
             <X size={19} />
           </button>
         </div>
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <div className="grid grid-cols-2 gap-3">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <label className="form-control">
               <span className="label-text mb-1 text-xs font-semibold">
                 Status
@@ -1484,7 +1485,7 @@ function DealDrawer({
                 Deal type
               </span>
               <details className="dropdown w-full">
-                <summary className="btn btn-outline w-full justify-between gap-2 font-normal">
+                <summary className="btn btn-outline h-auto min-h-10 w-full justify-between gap-2 py-2 font-normal">
                   <span className="flex min-w-0 flex-wrap gap-1">
                     {draft.type.length
                       ? draft.type.map((type) => (
@@ -1527,7 +1528,7 @@ function DealDrawer({
               </details>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <label>
               <span className="mb-1 block text-xs font-semibold">
                 {deal.live ? "Stream date" : "Deadline"}
@@ -1552,7 +1553,7 @@ function DealDrawer({
             </label>
           </div>
           {deal.live && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
               <label>
                 <span className="mb-1 block text-xs font-semibold">Starts</span>
                 <input
@@ -1597,7 +1598,7 @@ function DealDrawer({
               </span>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3 rounded-xl bg-base-200 p-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-base-200 p-4 text-xs wrap-anywhere">
             <div>
               <b>Agency / platform</b>
               <p className="mt-1 opacity-65">{deal.agency || "—"}</p>
@@ -2177,7 +2178,7 @@ export default function App() {
           </aside>
         )}
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex min-h-17 items-center gap-3 border-b border-base-300 bg-base-200/95 px-4 backdrop-blur md:px-7">
+          <header className="sticky top-0 z-30 flex min-h-15 items-center gap-1.5 border-b border-base-300 bg-base-200/95 px-3 backdrop-blur sm:min-h-17 sm:gap-3 sm:px-4 md:px-7">
             <button
               className="btn btn-ghost btn-square btn-sm hidden lg:inline-flex"
               aria-label="Toggle sidebar"
@@ -2193,7 +2194,8 @@ export default function App() {
               ready={Boolean(load.at)}
             />
             <button
-              className="btn btn-ghost btn-sm ml-auto gap-2 text-xs"
+              className="btn btn-ghost btn-sm ml-auto min-h-10 shrink-0 gap-2 px-2 text-xs sm:px-3"
+              aria-label="Refresh deals"
               disabled={load.state === "loading" || load.state === "refreshing"}
               onClick={refresh}
             >
@@ -2208,7 +2210,7 @@ export default function App() {
               </span>
             </button>
             <button
-              className="btn btn-ghost btn-sm gap-2 text-xs"
+              className="btn btn-ghost btn-sm min-h-10 shrink-0 gap-2 px-2 text-xs sm:px-3"
               aria-label="Integrations"
               onClick={() => setDrawer("integrations")}
             >
@@ -2225,7 +2227,7 @@ export default function App() {
               <span className="badge badge-xs" aria-label={`${boardCount} open deals`}>{boardCount}</span>
             </button>
           </nav>
-          <main className="mx-auto max-w-[1800px] space-y-7 px-4 py-7 md:px-7 lg:mx-0">
+          <main className="mx-auto max-w-[1800px] space-y-5 px-3 py-5 sm:space-y-7 sm:px-4 sm:py-7 md:px-7 lg:mx-0">
             {overview && !searchActive ? (
               <Suspense fallback={<span className="loading loading-spinner" role="status" aria-label="Loading Overview" />}>
                 <InstagramOverview
@@ -2383,9 +2385,9 @@ export default function App() {
                 </section>
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div>
-                    <div className="tabs tabs-box w-fit bg-base-100">
+                    <div className="tabs tabs-box w-fit max-w-full bg-base-100">
                       <button
-                        className={`tab gap-2 ${view.board === "live" ? "tab-active" : ""}`}
+                        className={`tab gap-1.5 px-2 sm:px-4 ${view.board === "live" ? "tab-active" : ""}`}
                         onClick={() => {
                           changeView({ board: "live", stage: "" });
                           setFilters((previous) => ({ ...previous, kpi: "" }));
@@ -2400,7 +2402,7 @@ export default function App() {
                         </span>
                       </button>
                       <button
-                        className={`tab gap-2 ${view.board === "ugc" ? "tab-active" : ""}`}
+                        className={`tab gap-1.5 px-2 sm:px-4 ${view.board === "ugc" ? "tab-active" : ""}`}
                         onClick={() => {
                           changeView({ board: "ugc", stage: "" });
                           setFilters((previous) => ({ ...previous, kpi: "" }));
@@ -2424,7 +2426,7 @@ export default function App() {
                           "Deal board"}
                     </h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="board-filters flex flex-wrap items-center gap-2">
                     <Filter
                       label="Deal type"
                       values={TYPES}
@@ -2541,7 +2543,7 @@ export default function App() {
                             return (
                               <div
                                 key={group.key}
-                                className={`board-column ${selectedGroup ? "solo min-w-70 max-w-2xl flex-1" : "w-68 min-w-68"}`}
+                                className={`board-column ${selectedGroup ? "solo min-w-0 max-w-2xl flex-1" : "board-column-stack"}`}
                                 onDragOver={(event) => event.preventDefault()}
                                 onDrop={(event) => drop(event, group)}
                               >
@@ -2639,18 +2641,20 @@ export default function App() {
       {drawer === "log" && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/35"
+            className="workspace-backdrop fixed inset-0 z-40 bg-black/35"
             onClick={() => setDrawer(null)}
           />
           <aside
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto bg-base-100 p-5 shadow-2xl"
+            className="workspace-drawer workspace-drawer-log fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto overscroll-contain bg-base-100 p-4 shadow-2xl sm:p-5"
             role="dialog"
             aria-label="Notion writes"
+            aria-modal="true"
           >
             <div className="mb-5 flex items-center justify-between">
               <h2 className="section-title">Notion writes</h2>
               <button
                 className="btn btn-ghost btn-square btn-sm"
+                aria-label="Close Notion writes"
                 onClick={() => setDrawer(null)}
               >
                 <X size={18} />
