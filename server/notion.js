@@ -1,4 +1,4 @@
-import { FOLLOW_UP_STATUS, isAwaitingFollowUp, normalizeInstagramHandle, sourceOf } from '../src/model.js'
+import { FOLLOW_UP_STATUS, isAwaitingFollowUp, normalizeInstagramHandle, sourcesOf } from '../src/model.js'
 
 export const INSTAGRAM_CONVERSATION = 'Instagram Conversation ID'
 
@@ -81,7 +81,11 @@ export function conversationHas({ attachments, links }) {
 
 // Saves 'Has' only when it changed. Returns the updated deal, or null when nothing was written or the write failed.
 export async function recordHas(deal, has) {
-  if ((deal.has || []).join() === has.join()) return null
+  const existing = deal.has || []
+  const unchanged = deal.gmail && deal.instagramLinked
+    ? has.every(value => existing.includes(value))
+    : existing.join() === has.join()
+  if (unchanged) return null
   try { return await updateDeal(deal.id, { prop: 'has', value: has }) } catch { return null }
 }
 
@@ -114,7 +118,7 @@ export async function unlinkedInstagramDeals() {
     { property: INSTAGRAM_CONVERSATION, rich_text: { starts_with: '@' } },
   ] }
   for await (const page of trackerPages(filter)) {
-    if (sourceOf(toDeal(page)) !== 'Instagram' || instagramConversationId(page)) continue
+    if (instagramConversationId(page) || !sourcesOf(toDeal(page)).includes('Instagram')) continue
     const handle = instagramLinkHandle(page)
     if (handle) pending.push({ id: page.id, handle })
   }
@@ -179,7 +183,13 @@ export async function updateDeal(id, change) {
   }
   if (change.instagramHandle) {
     const current = toDeal(page)
-    if (current.instagramLinked || sourceOf(current) !== 'Instagram' || instagramLinkHandle(page) !== change.instagramHandle) return current
+    if (current.instagramLinked || !sourcesOf(current).includes('Instagram') || instagramLinkHandle(page) !== change.instagramHandle) return current
+  }
+  if (change.prop === 'has') {
+    const current = toDeal(page)
+    // Either linked thread can add indicators. Loading one thread can't clear the other's indicators.
+    if (current.gmail && current.instagramLinked) change = { ...change, value: [...new Set([...current.has, ...change.value])] }
+    if (current.has.join() === change.value.join()) return current
   }
   const properties = updateProperties(change)
   if (change.activityDate) {

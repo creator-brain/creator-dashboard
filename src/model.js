@@ -33,7 +33,15 @@ export const activityTime = deal => deal.last ? new Date(`${datePart(deal.last)}
 export const isAwaitingFollowUp = (deal, now = Date.now()) => deal.status === 'Awaiting brand' && Number.isFinite(activityTime(deal)) && now - activityTime(deal) >= FOLLOW_UP_DAYS * 864e5
 export const inGroup = (group, deal) => (group.statuses || [group.key]).includes(deal.status)
 export const isLive = deal => deal.type.includes('Livestream') || deal.platforms.includes('Live') || /\blive\b|livestream|\bstreams?\b/i.test(`${deal.brand} ${deal.agency}`)
-export const sourceOf = deal => deal.gmail ? 'Email' : /whatsapp/i.test(deal.agency) ? 'WhatsApp' : /instagram/i.test(deal.agency) ? 'Instagram' : 'Unknown'
+export function sourcesOf(deal) {
+  const sources = []
+  if (deal.gmail) sources.push('Email')
+  if (deal.instagramLinked) sources.push('Instagram')
+  if (sources.length) return sources
+  if (/whatsapp/i.test(deal.agency)) return ['WhatsApp']
+  if (/instagram/i.test(deal.agency)) return ['Instagram']
+  return ['Unknown']
+}
 export const normalizeInstagramHandle = value => value.trim().replace(/^@/, '').toLowerCase()
 export const INSTAGRAM_REPLY_LIMIT = 1000
 export const INSTAGRAM_MESSAGE_LIMIT = 10
@@ -63,7 +71,7 @@ export function searchDeals(deals, query) {
     if (brand === term) return 0
     if (brand.startsWith(term)) return 1
     if (brand.includes(term)) return 2
-    const other = [deal.agency, deal.product, deal.next, deal.fee, deal.status, deal.source, ...(deal.type || []), ...(deal.platforms || [])].join(' ').toLocaleLowerCase()
+    const other = [deal.agency, deal.product, deal.next, deal.fee, deal.status, ...sourcesOf(deal), ...(deal.type || []), ...(deal.platforms || [])].join(' ').toLocaleLowerCase()
     return other.includes(term) ? 3 : -1
   }
   return deals.map(deal => ({ deal, rank: rank(deal) })).filter(item => item.rank >= 0).sort((a, b) => a.rank - b.rank || a.deal.brand.localeCompare(b.deal.brand, undefined, { sensitivity: 'base' })).map(item => item.deal)

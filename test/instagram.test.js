@@ -331,6 +331,7 @@ test('Instagram inbox unlock gates reads and saves the selected inbox conversati
   assert.deepEqual(await (await request('/pending-links', { headers })).json(), { pending: [] })
   assert.equal((await autoLink('wrong-brand')).status, 200)
   assert.equal(page.properties[instagramField].rich_text[0].text.content, conversationId)
+  page.properties['Gmail Thread'] = { url: 'https://mail.google.com/mail/u/0/#all/123abcdef' }
   const { conversation } = await (await request('/deals/' + pageId, { headers })).json()
   assert.deepEqual(conversation.messages.map(message => message.id), ['new', 'old'])
   assert.deepEqual(conversation.messages[0].media.map(({ type, name, preview }) => ({ type, name, preview })), [

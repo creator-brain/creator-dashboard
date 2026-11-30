@@ -98,6 +98,14 @@ test('records Has only when the conversation contents change, without touching L
     assert.equal(writes.length, 0)
     assert.ok(await recordHas(toDeal(tracked), ['Attachments', 'Links']))
     assert.deepEqual(writes, [{ Has: { multi_select: [{ name: 'Attachments' }, { name: 'Links' }] } }])
+    tracked.properties = { ...tracked.properties,
+      'Gmail Thread': { url: 'https://mail.google.com/mail/u/0/#all/123abcdef' },
+      'Instagram Conversation ID': { rich_text: [{ plain_text: 'conversation' }] },
+      Has: { multi_select: [{ name: 'Attachments' }] },
+    }
+    assert.equal(await recordHas(toDeal(tracked), []), null)
+    assert.ok(await recordHas(toDeal(tracked), ['Links']))
+    assert.deepEqual(writes[1], writes[0])
     globalThis.fetch = async () => { throw new Error('network down') }
     assert.equal(await recordHas(toDeal(tracked), ['Links']), null)
   } finally {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { conversationHas, recordHas, DATA_SOURCE_ID, INSTAGRAM_CONVERSATION, instagramConversationId, instagramLinkHandle, notion, pageMarkdown, reconcileFollowUps, toDeal, unlinkedInstagramDeals, updateDeal } from './notion.js'
-import { normalizeInstagramHandle, sourceOf } from '../src/model.js'
+import { normalizeInstagramHandle, sourcesOf } from '../src/model.js'
 import { threadMessageLinks } from '../src/messageLinks.js'
 import { instagramAnalytics, instagramConfigured, instagramConversation, instagramConversations, instagramMessageFile, instagramDailyMetric, instagramLock, instagramScorecard, instagramSession, instagramUnlock, sendInstagramReply, validConversationId } from './instagram.js'
 import { gmailAttachmentParts, gmailAuthorize, gmailCallback, gmailConfigured, gmailConnected, gmailDisconnect, gmailPdfParts, gmailRequest, gmailThreadUrl, GMAIL_ATTACHMENT_DOWNLOAD_LIMIT, makeMessage, viewableAttachmentType, replyDetails, summarizeThread, threadIdFromUrl } from './gmail.js'
@@ -113,7 +113,7 @@ async function instagramDeal(req, res, next) {
   const page = await notion(`/pages/${id}`)
   if (page.parent?.data_source_id?.replaceAll('-', '') !== DATA_SOURCE_ID.replaceAll('-', '')) return res.status(403).json({ error: 'Page is outside the tracker.' })
   const deal = toDeal(page)
-  if (sourceOf(deal) !== 'Instagram') return res.status(400).json({ error: 'This deal does not have the Instagram source label.' })
+  if (!sourcesOf(deal).includes('Instagram')) return res.status(400).json({ error: 'This deal does not have the Instagram source label.' })
   if (page.properties?.[INSTAGRAM_CONVERSATION]?.type !== 'rich_text') return res.status(409).json({ error: `Add a Text property called ${INSTAGRAM_CONVERSATION} to the Notion tracker.` })
   res.locals.deal = deal
   res.locals.conversationId = instagramConversationId(page)

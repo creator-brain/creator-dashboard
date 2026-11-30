@@ -59,7 +59,7 @@ import {
   PLATFORMS,
   searchDeals,
   sortDeals,
-  sourceOf,
+  sourcesOf,
   SOURCE_COLORS,
   SOURCES,
   STATUSES,
@@ -478,6 +478,12 @@ function SearchResults({ query, results, onOpen, ready }) {
   );
 }
 
+function SourcePills({ sources }) {
+  return sources.map((source) => (
+    <span key={source} className={`tone-chip tone-${SOURCE_COLORS[source]}`}>{source}</span>
+  ));
+}
+
 function DealCard({ deal, onOpen, onDrag }) {
   const overdue = isOverdue(deal);
   return (
@@ -546,12 +552,8 @@ function DealCard({ deal, onOpen, onDrag }) {
         {deal.next || "Add a next step"}
       </p>
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-base-200 pt-3 text-[11px] text-base-content/50">
-        <span className="flex items-center gap-1.5">
-          <span
-            className={`tone-chip tone-${SOURCE_COLORS[deal.source] || "gray"}`}
-          >
-            {deal.source}
-          </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <SourcePills sources={sourcesOf(deal)} />
           {deal.has?.includes("Attachments") && (
             <Paperclip size={13} className="text-primary/70" role="img" aria-label="Has attachments">
               <title>Has attachments</title>
@@ -1437,6 +1439,7 @@ function DealDrawer({
   };
   const historyAt = body?.search(/^## Email history\s*$/m) ?? -1;
   const notes = historyAt < 0 ? body : body?.slice(0, historyAt);
+  const sources = sourcesOf(deal);
   return (
     <>
       <div className="workspace-backdrop fixed inset-0 z-40 bg-black/35" onClick={onClose} />
@@ -1627,8 +1630,10 @@ function DealDrawer({
               </p>
             </div>
             <div>
-              <b>Source</b>
-              <p className="mt-1 opacity-65">{deal.source}</p>
+              <b>{sources.length > 1 ? "Sources" : "Source"}</b>
+              <div className="mt-1 flex flex-wrap gap-1">
+                <SourcePills sources={sources} />
+              </div>
             </div>
             <img
               src={collabCat}
@@ -1660,10 +1665,10 @@ function DealDrawer({
               </div>
             )}
           </section>
-          {deal.source === "Email" && (
+          {sources.includes("Email") && (
             <GmailPanel deal={deal} onLinked={onLinked} />
           )}
-          {deal.source === "Instagram" && (
+          {sources.includes("Instagram") && (
             <InstagramPanel
               key={deal.id}
               deal={deal}
@@ -1683,7 +1688,7 @@ export default function App() {
   const [deals, setDeals] = useState([]);
   const updateLinkedDeal = useCallback((linked) => {
     setDeals((items) => items.map((item) => item.id === linked.id
-      ? { ...linked, live: isLive(linked), source: sourceOf(linked) }
+      ? { ...linked, live: isLive(linked) }
       : item));
   }, []);
   const [load, setLoad] = useState({ state: "loading", message: "", at: null });
@@ -1758,7 +1763,6 @@ export default function App() {
         const rows = result.deals.map((deal) => ({
           ...deal,
           live: isLive(deal),
-          source: sourceOf(deal),
         }));
         setDeals(rows);
         setLoad({
@@ -1770,7 +1774,7 @@ export default function App() {
         if (
           !instagramSync.current &&
           rows.some(
-            (deal) => deal.source === "Instagram" && !deal.instagramLinked,
+            (deal) => !deal.instagramLinked && sourcesOf(deal).includes("Instagram"),
           )
         ) {
           instagramSync.current = syncInstagramLinks((linked) => {
@@ -1897,7 +1901,7 @@ export default function App() {
                 last: data.deal.last,
                 edited: data.deal.edited,
               };
-              return { ...next, live: isLive(next), source: sourceOf(next) };
+              return { ...next, live: isLive(next) };
             }),
           );
           setLog((items) =>
@@ -2012,6 +2016,7 @@ export default function App() {
     source: Object.create(null),
   };
   const visible = filterBase.filter((deal) => {
+    const sources = sourcesOf(deal);
     const matchesType =
       !filters.type.length ||
       deal.type.some((value) => filters.type.includes(value));
@@ -2019,7 +2024,7 @@ export default function App() {
       !filters.platform.length ||
       deal.platforms.some((value) => filters.platform.includes(value));
     const matchesSource =
-      !filters.source.length || filters.source.includes(deal.source);
+      !filters.source.length || sources.some((source) => filters.source.includes(source));
     if (inStage(deal)) {
       if (matchesPlatform && matchesSource)
         for (const value of new Set(deal.type))
@@ -2028,7 +2033,8 @@ export default function App() {
         for (const value of new Set(deal.platforms))
           counts.platform[value] = (counts.platform[value] || 0) + 1;
       if (matchesType && matchesPlatform)
-        counts.source[deal.source] = (counts.source[deal.source] || 0) + 1;
+        for (const source of sources)
+          counts.source[source] = (counts.source[source] || 0) + 1;
     }
     return matchesType && matchesPlatform && matchesSource;
   });
