@@ -32,7 +32,15 @@ export const CLOSED = new Set(['Completed', 'Missed/Not Interested'])
 export const activityTime = deal => deal.last ? new Date(`${datePart(deal.last)}T00:00:00+08:00`).getTime() : deal.edited ? new Date(deal.edited).getTime() : NaN
 export const isAwaitingFollowUp = (deal, now = Date.now()) => deal.status === 'Awaiting brand' && Number.isFinite(activityTime(deal)) && now - activityTime(deal) >= FOLLOW_UP_DAYS * 864e5
 export const inGroup = (group, deal) => (group.statuses || [group.key]).includes(deal.status)
-export const isLive = deal => deal.type.includes('Livestream') || deal.platforms.includes('Live') || /\blive\b|livestream|\bstreams?\b/i.test(`${deal.brand} ${deal.agency}`)
+export const FORMATS = ['Livestream', 'UGC video']
+// Best guess for deals whose Format is not set yet. Deal Type wins over Platforms and names.
+export function guessFormat(deal) {
+  if (deal.type.includes('Livestream')) return 'Livestream'
+  if (deal.type.includes('UGC')) return 'UGC video'
+  return deal.platforms.includes('Live') || /\blive\b|livestream|\bstreams?\b/i.test(`${deal.brand} ${deal.agency}`) ? 'Livestream' : 'UGC video'
+}
+// The Notion Format property decides the tab; the guess only covers deals without one.
+export const isLive = deal => (FORMATS.includes(deal.format) ? deal.format : guessFormat(deal)) === 'Livestream'
 export function sourcesOf(deal) {
   const sources = []
   if (deal.gmail) sources.push('Email')

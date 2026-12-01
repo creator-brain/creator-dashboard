@@ -52,6 +52,8 @@ import {
   formatTime,
   inGroup,
   isLive,
+  FORMATS,
+  guessFormat,
   isOverdue,
   isSoon,
   isStale,
@@ -1413,6 +1415,7 @@ function DealDrawer({
           ? {
               status: deal.status,
               type: deal.type,
+              format: deal.format || "",
               fee: deal.fee,
               next: deal.next,
               date: toDateInput(deal.deadlineStart),
@@ -1531,6 +1534,24 @@ function DealDrawer({
               </details>
             </div>
           </div>
+          <label className="form-control">
+            <span className="label-text mb-1 text-xs font-semibold">
+              Format
+            </span>
+            <select
+              className="select select-bordered w-full"
+              value={draft.format}
+              onChange={(event) => {
+                setDraft({ ...draft, format: event.target.value });
+                save("format", event.target.value || null);
+              }}
+            >
+              <option value="">Not set (shown as {guessFormat(deal)})</option>
+              {FORMATS.map((format) => (
+                <option key={format}>{format}</option>
+              ))}
+            </select>
+          </label>
           <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <label>
               <span className="mb-1 block text-xs font-semibold">

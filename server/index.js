@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { conversationHas, recordHas, DATA_SOURCE_ID, INSTAGRAM_CONVERSATION, instagramConversationId, instagramLinkHandle, notion, pageMarkdown, reconcileFollowUps, toDeal, unlinkedInstagramDeals, updateDeal } from './notion.js'
-import { normalizeInstagramHandle, sourcesOf } from '../src/model.js'
+import { FORMATS, normalizeInstagramHandle, sourcesOf } from '../src/model.js'
 import { threadMessageLinks } from '../src/messageLinks.js'
 import { instagramAnalytics, instagramConfigured, instagramConversation, instagramConversations, instagramMessageFile, instagramDailyMetric, instagramLock, instagramScorecard, instagramSession, instagramUnlock, sendInstagramReply, validConversationId } from './instagram.js'
 import { gmailAttachmentParts, gmailAuthorize, gmailCallback, gmailConfigured, gmailConnected, gmailDisconnect, gmailPdfParts, gmailRequest, gmailThreadUrl, GMAIL_ATTACHMENT_DOWNLOAD_LIMIT, makeMessage, viewableAttachmentType, replyDetails, summarizeThread, threadIdFromUrl } from './gmail.js'
@@ -300,7 +300,8 @@ app.patch('/api/deals/:id', async (req, res, next) => {
   try {
     if (!/^[\da-f-]{32,36}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid page ID' })
     const { prop, value } = req.body || {}
-    if (!['status', 'type', 'fee', 'next', 'dl'].includes(prop)) return res.status(400).json({ error: 'Unsupported property' })
+    if (!['status', 'type', 'format', 'fee', 'next', 'dl'].includes(prop)) return res.status(400).json({ error: 'Unsupported property' })
+    if (prop === 'format' && !(value === null || FORMATS.includes(value))) return res.status(400).json({ error: 'Invalid format' })
     if (prop === 'type' && (!Array.isArray(value) || value.some(v => typeof v !== 'string'))) return res.status(400).json({ error: 'Invalid deal type' })
     if (prop === 'dl' && value !== null && (!value || typeof value.start !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value.start))) return res.status(400).json({ error: 'Invalid deadline' })
     if (['status', 'fee', 'next'].includes(prop) && typeof value !== 'string') return res.status(400).json({ error: 'Invalid value' })

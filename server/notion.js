@@ -58,6 +58,7 @@ export function toDeal(page) {
     brand: text(page, 'Brand').replace(/<[^>]*>/g, '') || 'Untitled',
     status: property(page, 'Status').select?.name || '',
     type: multi(page, 'Deal Type'),
+    format: property(page, 'Format').select?.name || '',
     platforms: multi(page, 'Platforms'),
     agency: text(page, 'Agency / Platform'),
     product: text(page, 'Product'),
@@ -163,6 +164,7 @@ export function updateProperties(change) {
   const properties = {}
   switch (change.prop) {
     case 'status': properties.Status = { select: change.value ? { name: change.value } : null }; break
+    case 'format': properties.Format = { select: change.value ? { name: change.value } : null }; break
     case 'type': properties['Deal Type'] = { multi_select: (change.value || []).map(name => ({ name })) }; break
     case 'fee': properties.Fee = { rich_text: change.value ? rich(change.value) : [] }; break
     case 'next': properties['Next Step'] = { rich_text: change.value ? rich(change.value) : [] }; break
