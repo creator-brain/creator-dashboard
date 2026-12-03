@@ -2,10 +2,12 @@
 
 React dashboard for the **💌 Collab Tracker** Notion database. Vite serves the interface; a small Express server holds the Notion token and calls the Notion API. Tailwind CSS and daisyUI style the UI, and Lucide supplies icons (daisyUI does not include an icon set).
 
+For project orientation, see the [project index](docs/README.md) and its architecture diagrams.
+
 ## Run locally
 
 1. Use either a Notion **personal access token (PAT)** with the Notion API capability, or an internal connection API token with **Read content** and **Update content** capabilities.
-2. The token must have access to the **💌 Collab Tracker** database. For an internal connection, add it to that database in Notion. Use the database named in `AGENTS.md`, not the older legacy database.
+2. The token must have access to the **💌 Collab Tracker** database. For an internal connection, add it to that database in Notion. Use the active database in the [deal data contract](docs/deals.md#notion-tracker).
 3. Copy `.env.example` to `.env` and set `NOTION_TOKEN`. `.env` is ignored by Git.
 4. Run:
 
