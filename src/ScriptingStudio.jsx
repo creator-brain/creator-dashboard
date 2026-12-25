@@ -23,11 +23,12 @@ function BrandWorksheet({answers, onChange, disabled}) {
   </details>)}
  </section>
 }
-function Result({value,empty}) {
+function Result({value,empty,limitHeight=true}) {
  if (!value) return <div className="flex min-h-38 flex-col items-center justify-center text-center text-sm text-base-content/60">
   <FileText className="mb-3 opacity-60" size={30}/>{empty}
  </div>
- return <div aria-live="polite" className="studio-markdown max-h-[650px] min-w-0 overflow-auto text-sm leading-relaxed wrap-anywhere">
+ return <div aria-live="polite"
+  className={`studio-markdown w-full min-w-0 overflow-auto text-sm leading-relaxed wrap-anywhere ${limitHeight?'max-h-[650px]':'flex-1'}`}>
   <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
    components={{a:props=>{const {node,...anchor}=props;return <a {...anchor} target="_blank" rel="noopener noreferrer"/>}}}>
    {outputMarkdown(value)}
@@ -229,7 +230,15 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
    {!hasTextEvidence&&<p className="text-xs text-base-content/65">Add a transcript or visual observations to analyse.</p>}
   </div>
  </div>
- <div ref={analysisPanel} className="card bg-base-100 border border-base-300"><div className="card-body p-4"><div className="flex justify-between items-center"><h2 className="card-title text-base">Reference analysis</h2><button className="btn btn-xs btn-ghost" disabled={!analysis} onClick={()=>copy(analysis)}><Copy size={13}/>Copy Markdown</button></div><Result value={analysis} empty="Hook, structure, CTA and evidence-based adaptation will appear here."/></div></div>
+ <div ref={analysisPanel} className="card min-w-0 bg-base-100 border border-base-300">
+  <div className="card-body min-w-0 p-4">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h2 className="card-title text-base">Reference analysis</h2>
+    <button className="btn btn-xs btn-ghost" disabled={!analysis} onClick={()=>copy(analysis)}><Copy size={13}/>Copy Markdown</button>
+   </div>
+   <Result value={analysis} empty="Hook, structure, CTA and evidence-based adaptation will appear here." limitHeight={false}/>
+  </div>
+ </div>
  <div className="card bg-base-100 border border-base-300">
   <div className="card-body p-4 space-y-2">
    <div className="flex justify-between items-center">
