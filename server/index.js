@@ -1,4 +1,6 @@
 import express from 'express'
+import { createScriptingRouter } from './scripting.js'
+import { createIdeationRouter } from './scripting-ideation.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -30,6 +32,14 @@ app.post('/api/meta/webhook', express.raw({ type: 'application/json', limit: '25
   if (!validWebhookSignature(req.body, req.get('x-hub-signature-256'), process.env.META_CLIENT_SECRET)) return res.sendStatus(403)
   res.status(501).send('Instagram message sync is not ready yet.')
 })
+if (process.env.VERCEL) {
+  app.use('/api/scripting/ideation', express.json({ limit: '32kb' }), createIdeationRouter({hosted:true}))
+}
+const studioBody = express.json({ limit: '256kb' })
+app.use('/api/scripting', (req,res,next)=>{
+  if (process.env.VERCEL && req.path==='/thumbnails/rank') return next()
+  studioBody(req,res,next)
+}, createScriptingRouter({hosted:Boolean(process.env.VERCEL)}))
 const smallBody = express.json({ limit: '32kb' })
 const emailBody = express.json({ limit: '4.3mb' })
 app.use((req, res, next) => (/^\/api\/deals\/[\da-f-]{32,36}\/gmail\/(draft|send)$/.test(req.path) ? emailBody : smallBody)(req, res, next))

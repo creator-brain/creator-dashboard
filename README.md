@@ -26,6 +26,10 @@ The Vite app deploys from `dist`, and `api/index.js` runs the Notion API as a Ve
 
 The Vercel project is `maguireongs-projects/collab-pipeline`. Its production URL is <https://collab-pipeline.vercel.app>. `.env`, `.env.local`, and `.vercel` are ignored by Git; `.vercelignore` excludes local secrets from uploads.
 
+Ideation uses `MONID_API_KEY` for public TikTok search, profile metrics, and captions. Set it as a sensitive server-side variable. Set `GEMINI_API_KEY` the same way for the Deconstruct and rebuild step. On Vercel, Scripting Studio uses the same Notion Brand Profiles data source as localhost. Set `NOTION_STUDIO_PROFILES_DATA_SOURCE_ID` for that integration. Watch and its ChatGPT subscription connection are available on localhost.
+
+Hosted Thumbnails samples a local video in the browser. Set `OPENAI_API_KEY` as a sensitive server-side variable to rank the sampled frames with the OpenAI API. Analyses, drafts and suggestions stay in memory until the dashboard is reloaded. Drafts and JPGs can be downloaded.
+
 ## Connect Gmail
 
 Open **Integrations** below the Collab Pipeline name in the sidebar, or from the top bar on smaller screens, to connect or disconnect Gmail. The same panel connects or disconnects Instagram after the server is configured.

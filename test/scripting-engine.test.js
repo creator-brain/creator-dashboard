@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {safeUrl,vttToText,localAnalysis,localDraft,SAMPLE,geminiPrompt} from '../server/scripting-engine.js';
+test('allowlists public provider URLs and removes tracking',()=>{assert.equal(safeUrl('https://www.instagram.com/reel/Deoy8HAJfAD/?utm_source=x'),'https://www.instagram.com/reel/Deoy8HAJfAD/');assert.throws(()=>safeUrl('https://instagram.com.evil.net/reel/foo/'));assert.throws(()=>safeUrl('https://www.youtube.com/'));});
+test('transcript filter removes cue metadata and repeats',()=>{assert.equal(vttToText('WEBVTT\n1\n00:00:00 --> 00:00:05\nHello\nHello\n[music]\nWorld'),'Hello\nWorld');});
+test('local analysis labels lack of video evidence',()=>{const a=localAnalysis(SAMPLE);assert.equal(a.mode,'local scaffold');assert.ok(a.wordCount>20);assert.match(a.notes,/not a video analysis/);assert.throws(()=>localAnalysis({}));});
+test('local outline avoids inventing personal claims',()=>{const d=localDraft({name:'Demo'},'Talk about fixing yellow photos',localAnalysis(SAMPLE));assert.equal(d.beats.length,6);assert.ok(d.beats.every(x=>x.text.startsWith('[')));assert.match(d.notes,/No AI inference/);});
+test('Gemini requires explicit per-request consent',async()=>{await assert.rejects(geminiPrompt('private',false),/Consent/);});

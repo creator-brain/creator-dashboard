@@ -24,6 +24,7 @@ import {
   Clock3,
   ExternalLink,
   Inbox,
+  Image,
   LayoutDashboard,
   LayoutGrid,
   Link2,
@@ -75,6 +76,9 @@ import { EMAIL_TEMPLATES, hasTemplateFields } from "./emailTemplates.js";
 import { getMediaKit, removeMediaKit, saveMediaKit } from "./mediaKit.js";
 
 const InstagramOverview = lazy(() => import("./InstagramOverview.jsx"));
+const ScriptingStudio = lazy(() => import("./ScriptingStudio.jsx"));
+const ScriptingIdeation = lazy(() => import("./ScriptingIdeation.jsx"));
+const ThumbnailStudio = lazy(() => import("./ThumbnailStudio.jsx"));
 
 const savedView = (() => {
   try {
@@ -1703,7 +1707,9 @@ function DealDrawer({
   );
 }
 
-const onOverview = () => window.location.hash !== "#deal-board";
+const pagesByHash = { "#scripting-studio": "scripting", "#thumbnails": "thumbnails", "#ideation": "ideation", "#deal-board": "deals" };
+const localTools = ["localhost","127.0.0.1"].includes(window.location.hostname);
+const currentPage = () => pagesByHash[window.location.hash] || "overview";
 
 export default function App() {
   const [deals, setDeals] = useState([]);
@@ -1714,7 +1720,16 @@ export default function App() {
   }, []);
   const [load, setLoad] = useState({ state: "loading", message: "", at: null });
   const [view, setView] = useState(initialView);
-  const [overview, setOverview] = useState(onOverview);
+  const [page, setPage] = useState(currentPage);
+  const overview = page === "overview";
+  const scripting = page === "scripting";
+  const thumbnails = page === "thumbnails";
+  const ideation = page === "ideation";
+  const [initialIdeation, setInitialIdeation] = useState(null);
+  const [sessionScripts, setSessionScripts] = useState([]);
+  const [sessionThumbnails, setSessionThumbnails] = useState([]);
+  const creatorTools = scripting || thumbnails || ideation;
+  const dealBoard = page === "deals";
   const [boardExpanded, setBoardExpanded] = useState(true);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({
@@ -1738,7 +1753,7 @@ export default function App() {
 
   useEffect(() => {
     function updatePage() {
-      setOverview(onOverview());
+      setPage(currentPage());
       setQuery("");
     }
     window.addEventListener("popstate", updatePage);
@@ -1755,7 +1770,7 @@ export default function App() {
 
   function instagramUnlocked() {
     refreshInstagramAccess();
-    refresh();
+    if (!creatorTools) refresh();
   }
 
   useEffect(() => {
@@ -1832,8 +1847,8 @@ export default function App() {
     return refreshing.current;
   }
   useEffect(() => {
-    refresh();
-  }, []);
+    if (!creatorTools) refresh();
+  }, [creatorTools]);
   useEffect(() => {
     if (!drawer || drawer === "log" || drawer === "integrations") return;
     let active = true;
@@ -1862,9 +1877,10 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
+    if (creatorTools) return;
     const timer = setInterval(() => refresh(), 15 * 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [creatorTools]);
 
   const save = (deal, prop, value) => {
     const before = deals.find((item) => item.id === deal.id);
@@ -2066,13 +2082,22 @@ export default function App() {
   const changeView = useCallback((patch) =>
     setView((previous) => ({ ...previous, ...patch })), []);
   const navigatePage = useCallback((nextOverview) => {
-    if (overview !== nextOverview) {
+    const nextPage = nextOverview ? "overview" : "deals";
+    if (page !== nextPage) {
       window.history.pushState(null, "", nextOverview ? "#overview" : "#deal-board");
-      setOverview(nextOverview);
+      setPage(nextPage);
       window.scrollTo(0, 0);
     }
     setQuery("");
-  }, [overview]);
+  }, [page]);
+  const navigateCreatorTool = useCallback((tool) => {
+    const hash = tool === "scripting" ? "#scripting-studio" : "#" + tool;
+    if (page !== tool) window.history.pushState(null, "", hash);
+    setPage(tool);
+    setQuery("");
+    setDrawer(null);
+    window.scrollTo(0,0);
+  }, [page]);
   const chooseStage = useCallback((stage) => {
     navigatePage(false);
     changeView({ stage });
@@ -2081,21 +2106,23 @@ export default function App() {
   useEffect(() => {
     function switchPage(event) {
       if (event.defaultPrevented || event.isComposing || event.repeat || !event.metaKey || event.altKey || event.ctrlKey) return;
-      const digit = event.code === "Digit1" ? "1" : event.code === "Digit2" ? "2" : event.key;
-      if (digit !== "1" && digit !== "2") return;
+      const digit = event.code === "Digit1" ? "1" : event.code === "Digit2" ? "2" : event.code === "Digit3" ? "3" : event.key;
+      if (!["1","2","3"].includes(digit)) return;
       event.preventDefault();
       if (digit === "1") {
         navigatePage(true);
-      } else {
+      } else if (digit === "2") {
         setBoardExpanded(true);
         chooseStage("");
+      } else {
+        navigateCreatorTool("scripting");
       }
     }
     window.addEventListener("keydown", switchPage);
     return () => window.removeEventListener("keydown", switchPage);
-  }, [navigatePage, chooseStage]);
+  }, [navigatePage, chooseStage, navigateCreatorTool]);
   const toggleStage = (stage) =>
-    chooseStage(!overview && view.stage === stage ? "" : stage);
+    chooseStage(dealBoard && view.stage === stage ? "" : stage);
   const drop = (event, group) => {
     event.preventDefault();
     const id = event.dataTransfer.getData("text/plain") || dragId;
@@ -2136,14 +2163,23 @@ export default function App() {
             <button className="sidebar-link mb-1" aria-keyshortcuts="Meta+1 Meta+Shift+1" aria-current={overview ? "page" : undefined} onClick={() => navigatePage(true)}>
               <LayoutGrid size={16} /> Overview
             </button>
-            <details className="collapse collapse-arrow" open={!overview && boardExpanded}>
+            <button className="sidebar-link mb-1" aria-keyshortcuts="Meta+3 Meta+Shift+3" aria-current={scripting ? "page" : undefined} onClick={() => navigateCreatorTool("scripting")}>
+              <Pencil size={16} /> Scripting Studio
+            </button>
+            <button className="sidebar-link mb-1" aria-current={ideation ? "page" : undefined} onClick={() => navigateCreatorTool("ideation")}>
+              <Search size={16} /> Ideation
+            </button>
+            <button className="sidebar-link mb-1" aria-current={thumbnails ? "page" : undefined} onClick={() => navigateCreatorTool("thumbnails")}>
+              <Image size={16} /> Thumbnails
+            </button>
+            <details className="collapse collapse-arrow" open={dealBoard && boardExpanded}>
               <summary
                 className="sidebar-link collapse-title min-h-0"
                 aria-keyshortcuts="Meta+2 Meta+Shift+2"
-                aria-current={!overview ? "page" : undefined}
+                aria-current={dealBoard ? "page" : undefined}
                 onClick={(event) => {
                   event.preventDefault();
-                  setBoardExpanded(overview || !boardExpanded);
+                  setBoardExpanded(!dealBoard || !boardExpanded);
                   chooseStage("");
                 }}
               >
@@ -2163,8 +2199,8 @@ export default function App() {
                         .map((group) => (
                           <button
                             key={group.key}
-                            className={`sidebar-stage ${!overview && view.stage === group.key ? "active" : ""}`}
-                            aria-pressed={!overview && view.stage === group.key}
+                            className={`sidebar-stage ${dealBoard && view.stage === group.key ? "active" : ""}`}
+                            aria-pressed={dealBoard && view.stage === group.key}
                             onClick={() => toggleStage(group.key)}
                           >
                             <span
@@ -2213,14 +2249,14 @@ export default function App() {
             >
               <Menu size={18} />
             </button>
-            <SearchBox
+            {creatorTools ? <span className="font-medium text-sm">{ideation ? "Ideation" : thumbnails ? "Thumbnails" : "Scripting Studio"}</span> : <SearchBox
               query={query}
               setQuery={setQuery}
               results={searchResults}
               onSelect={setDrawer}
               ready={Boolean(load.at)}
-            />
-            <button
+            />}
+            {!creatorTools && <button
               className="btn btn-ghost btn-sm ml-auto min-h-10 shrink-0 gap-2 px-2 text-xs sm:px-3"
               aria-label="Refresh deals"
               disabled={load.state === "loading" || load.state === "refreshing"}
@@ -2235,9 +2271,9 @@ export default function App() {
                   ? `Live from Notion · ${load.at?.toLocaleTimeString("en-SG", { hour: "2-digit", minute: "2-digit" })}`
                   : "Refresh"}
               </span>
-            </button>
+            </button>}
             <button
-              className="btn btn-ghost btn-sm min-h-10 shrink-0 gap-2 px-2 text-xs sm:px-3"
+              className={`btn btn-ghost btn-sm min-h-10 shrink-0 gap-2 px-2 text-xs sm:px-3 ${creatorTools ? "ml-auto" : ""}`}
               aria-label="Integrations"
               onClick={() => setDrawer("integrations")}
             >
@@ -2245,17 +2281,43 @@ export default function App() {
               <span className="hidden md:inline">Integrations</span>
             </button>
           </header>
-          <nav aria-label="Dashboard pages" className={`flex gap-2 border-b border-base-300 px-4 py-2 md:px-7 ${view.sidebar ? "lg:hidden" : ""}`}>
+          <nav aria-label="Dashboard pages" className={`flex flex-wrap gap-2 border-b border-base-300 px-4 py-2 md:px-7 ${view.sidebar ? "lg:hidden" : ""}`}>
             <button className={`btn btn-sm ${overview ? "btn-primary" : "btn-ghost"}`} aria-keyshortcuts="Meta+1 Meta+Shift+1" aria-current={overview ? "page" : undefined} onClick={() => navigatePage(true)}>
               <LayoutGrid size={15} /> Overview
             </button>
-            <button className={`btn btn-sm ${!overview ? "btn-primary" : "btn-ghost"}`} aria-keyshortcuts="Meta+2 Meta+Shift+2" aria-current={!overview ? "page" : undefined} onClick={() => chooseStage("")}>
+            <button className={`btn btn-sm ${dealBoard ? "btn-primary" : "btn-ghost"}`} aria-keyshortcuts="Meta+2 Meta+Shift+2" aria-current={dealBoard ? "page" : undefined} onClick={() => chooseStage("")}>
               <LayoutDashboard size={15} /> Deal board
               <span className="badge badge-xs" aria-label={`${boardCount} open deals`}>{boardCount}</span>
             </button>
+            <button className={`btn btn-sm ${scripting ? "btn-primary" : "btn-ghost"}`} aria-keyshortcuts="Meta+3 Meta+Shift+3" aria-current={scripting ? "page" : undefined} onClick={() => navigateCreatorTool("scripting")}>
+              <Pencil size={15} /> Scripting
+            </button>
+            <button className={`btn btn-sm ${ideation ? "btn-primary" : "btn-ghost"}`} aria-current={ideation ? "page" : undefined} onClick={() => navigateCreatorTool("ideation")}>
+              <Search size={15} /> Ideation
+            </button>
+            <button className={`btn btn-sm ${thumbnails ? "btn-primary" : "btn-ghost"}`} aria-current={thumbnails ? "page" : undefined} onClick={() => navigateCreatorTool("thumbnails")}>
+              <Image size={15} /> Thumbnails
+            </button>
           </nav>
           <main className="mx-auto max-w-[1800px] space-y-5 px-3 py-5 sm:space-y-7 sm:px-4 sm:py-7 md:px-7 lg:mx-0">
-            {overview && !searchActive ? (
+            {ideation ? (
+              <Suspense fallback={<span className="loading loading-spinner" role="status" aria-label="Loading Ideation" />}>
+                <ScriptingIdeation onUseReference={(result) => {
+                  setInitialIdeation(result);
+                  navigateCreatorTool("scripting");
+                }} />
+              </Suspense>
+            ) : thumbnails ? (
+              <Suspense fallback={<span className="loading loading-spinner" role="status" aria-label="Loading Thumbnails" />}>
+                <ThumbnailStudio hosted={!localTools} sessionHistory={sessionThumbnails} setSessionHistory={setSessionThumbnails}
+                  instagramAccessRevision={instagramAccessRevision} onIntegrations={() => setDrawer("integrations")} />
+              </Suspense>
+            ) : scripting ? (
+              <Suspense fallback={<span className="loading loading-spinner" role="status" aria-label="Loading Scripting Studio" />}>
+                <ScriptingStudio hosted={!localTools} sessionHistory={sessionScripts} setSessionHistory={setSessionScripts}
+                  initialIdeation={initialIdeation} />
+              </Suspense>
+            ) : overview && !searchActive ? (
               <Suspense fallback={<span className="loading loading-spinner" role="status" aria-label="Loading Overview" />}>
                 <InstagramOverview
                   key={instagramAccessRevision}
