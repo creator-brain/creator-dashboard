@@ -20,6 +20,12 @@ Open <http://127.0.0.1:5173>. The API runs at <http://127.0.0.1:3001>. The serve
 
 Run `npm run build` for a production build, then `npm start` to serve the built app and API from port 3001.
 
+### Set up Watch on another computer
+
+Watch runs on the same computer as the local dashboard. Install the Watch skill, Python 3.10 or newer, ffmpeg (including ffprobe), and yt-dlp on that computer. If Watch is installed outside your Codex, Agents, or Claude skills directory, set `SCRIPTING_WATCH_SCRIPT` in the dashboard’s `.env` to the absolute path of its `scripts/watch.py` file. If needed, set `SCRIPTING_WATCH_PYTHON` to the path of your Python executable and restart the server.
+
+For **Watch + ChatGPT**, open the dashboard at `127.0.0.1` and connect ChatGPT on that computer. Use the Watch activity log to see which step failed and the error for that step.
+
 ## Vercel
 
 The Vite app deploys from `dist`, and `api/index.js` runs the Notion API as a Vercel Function. Set `NOTION_TOKEN` as a sensitive server-side environment variable. Keep Vercel Authentication enabled for **all deployments** because the board contains private collaboration details. On Vercel, follow-up checks run when the board requests deals; the local server also checks every 15 minutes while it is running.

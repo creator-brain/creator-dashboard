@@ -185,6 +185,7 @@ export function createScriptingRouter({ dataDir = resolve('local-data/scripting-
       res.set('Cache-Control', 'no-store').json(result)
     } catch (e) {
       job.status = 'failed'
+      job.error = e.message
       recordStage(job, 'failed')
       if (!res.destroyed) error(res, e)
     }

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { access, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { downloadVisualReference, recognizeOnscreenText } from './watch-visual.js'
@@ -12,6 +12,37 @@ import { MAX_THUMBNAIL_FRAMES } from '../src/thumbnail-options.js'
 const run = promisify(execFile)
 const MAX_FRAMES = 12
 const LOCAL_TIMEOUT = 240_000
+async function readable(path, mode) {
+  return access(path, mode).then(()=>true,()=>false)
+}
+
+async function watchScript() {
+  const setting = process.env.SCRIPTING_WATCH_SCRIPT?.trim()
+  const home = homedir()
+  const roots = [
+    join(process.env.CODEX_HOME || join(home,'.codex'),'skills'),
+    join(home,'.agents','skills'),
+    join(home,'.claude','skills'),
+  ]
+  const candidates = setting ? [resolve(setting)] : roots.map(root=>join(root,'watch','scripts','watch.py'))
+  for (const script of candidates) {
+    if (await readable(script,constants.R_OK)) return script
+  }
+  throw Error(setting ? 'SCRIPTING_WATCH_SCRIPT does not point to a readable Watch script on this computer.' :
+    'The Watch skill is missing on this computer. Install Watch or set SCRIPTING_WATCH_SCRIPT to its watch.py file.')
+}
+
+async function checkWatchTools(tools, path) {
+  const missing = []
+  const extensions = process.platform==='win32' ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : []
+  for (const tool of tools) {
+    const candidates = resolve(tool)===tool ? [tool] :
+      path.split(delimiter).filter(Boolean).flatMap(dir=>['',...extensions].map(ext=>join(dir,tool+ext)))
+    if (!(await Promise.all(candidates.map(bin=>readable(bin,constants.X_OK)))).some(Boolean)) missing.push(tool)
+  }
+  if (missing.length) throw Error('Watch cannot find '+missing.join(', ')+' on this computer. Install the missing tools and restart Scripting Studio.')
+}
+
 async function localSpeechTools() {
   const bin = process.env.SCRIPTING_WHISPER_BIN || '/opt/homebrew/bin/whisper-cli'
   const model = process.env.SCRIPTING_WHISPER_MODEL ||
@@ -106,10 +137,24 @@ async function localEvidence(report, dir, url, speech, env, remaining, onStage, 
   }
 }
 
-function watchFailure(error) {
-  if (error.code === 'ENOENT') return Error('Watch needs Python 3 and the installed Watch skill.')
+function watchFailure(error, localFile) {
+  if (error.code === 'ENOENT') return Error('Watch could not start. Check that Python 3.10+ and the Watch skill are accessible.')
   if (error.killed) return Error('Watch timed out. Try again or choose the other Watch mode.')
-  return Error('Watch could not process this video. Check that the link is public and playable.')
+  const report = [error.stdout,error.stderr].map(value=>String(value||'').slice(-16_000)).join('\n')
+  if (/unrecognized arguments|no module named|syntaxerror|python 3\.10/i.test(report)) {
+    return Error('Watch could not start with this version of Python or the installed skill. Use Python 3.10+ and update the Watch skill.')
+  }
+  if (/\b429\b|too many requests|rate limit/i.test(report)) {
+    return Error('The video source rate-limited Watch. Retry later.')
+  }
+  if (/\b403\b|forbidden|login required|log in|sign in|private video|video (?:is )?(?:unavailable|not available)|unavailable video|\b404\b/i.test(report)) {
+    return Error('The video source denied access or could not find this post. Check the link on this computer and update yt-dlp.')
+  }
+  if (/certificate|connection refused|connection reset|network is unreachable|unable to download|download failed|unable to extract/i.test(report)) {
+    return Error('Watch could not download the video. Check this computer’s connection and update yt-dlp.')
+  }
+  if (localFile) return Error('Watch could not read this file. Choose a playable MP4, MOV, M4V, WebM, or MKV video.')
+  return Error('Watch could not process the video on this computer. Check that the post plays here and try the other local Watch mode.')
 }
 
 export function watchReference(raw, mode, onStage) {
@@ -128,13 +173,15 @@ async function extractWatchEvidence(url, mode, onStage = () => {}, localFile) {
   const remaining = () => Math.max(1, deadline - Date.now())
   const dir = await mkdtemp(join(await realpath(tmpdir()), 'scripting-watch-'))
   try {
-    const script = process.env.SCRIPTING_WATCH_SCRIPT ||
-      join(homedir(), '.codex', 'skills', 'watch', 'scripts', 'watch.py')
+    onStage('setup')
+    const script = await watchScript()
+    const interpreter = process.env.SCRIPTING_WATCH_PYTHON || 'python3'
     const env = {
       HOME: homedir(),
-      PATH: [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':'),
+      PATH: [process.env.PATH,join(homedir(),'.local','bin'),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].filter(Boolean).join(delimiter),
       PYTHONDONTWRITEBYTECODE: '1',
     }
+    await checkWatchTools([interpreter,'ffmpeg','ffprobe',...(!localFile?['yt-dlp']:[])],env.PATH)
     const visualOptions = () => ({ cwd: dir, env, timeout: remaining(), maxBuffer: 2 * 1024 * 1024 })
     let video
     if (mode === 'visual') {
@@ -147,7 +194,7 @@ async function extractWatchEvidence(url, mode, onStage = () => {}, localFile) {
       '--detail', 'balanced', '--max-frames', String(MAX_FRAMES)]
     const speech = mode !== 'visual' ? await localSpeechTools() : null
     args.push(...(speech || video ? ['--no-whisper'] : ['--whisper', 'whisperx']))
-    const childRun = run(process.env.SCRIPTING_WATCH_PYTHON || 'python3', args, {
+    const childRun = run(interpreter, args, {
       cwd: dir, env, timeout: remaining(), maxBuffer: 2 * 1024 * 1024,
     })
     const lines = createInterface({ input: childRun.child.stderr, crlfDelay: Infinity })
@@ -155,9 +202,7 @@ async function extractWatchEvidence(url, mode, onStage = () => {}, localFile) {
       if (line.startsWith('[watch] checking metadata/captions')) onStage('captions')
       if (line.startsWith('[watch] downloading media')) onStage('local-video')
     })
-    const { stdout } = await childRun.catch(error => { throw localFile && !error.killed && error.code !== 'ENOENT'
-      ? Error('Watch could not read this file. Choose a playable MP4, MOV, M4V, WebM, or MKV video.')
-      : watchFailure(error) })
+    const { stdout } = await childRun.catch(error => { throw watchFailure(error,localFile) })
     const media = mode==='thumbnails' || speech ? await watchMediaPath(stdout, dir, localFile) : null
     let sampled = []
     if (mode==='thumbnails' && media) {

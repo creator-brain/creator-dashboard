@@ -17,6 +17,7 @@ function Field({label,value,onChange,placeholder='',rows=0,disabled=false,help,m
 }
 const WATCH_STAGES = {
  start: 'Starting Watch',
+ setup: 'Checking the local Watch installation',
  'receiving-file': 'Reading local video file',
  captions: 'Checking for captions',
  download: 'Downloading video',
@@ -50,6 +51,7 @@ function WatchActivity({progress, starting, onHistory}) {
     ? 'ChatGPT is choosing thumbnail frames' : WATCH_STAGES[latest?.stage] || WATCH_STAGES.start}</span>
    {Number.isFinite(elapsed)&&<span className="tabular-nums text-xs text-base-content/65">{watchTime(elapsed)} elapsed</span>}
   </div>
+  {job?.status==='failed'&&job.error&&<p className="mt-2 text-error">{job.error}</p>}
   {stages.length>0&&<details className="mt-2">
    <summary className="cursor-pointer text-xs font-medium">Watch activity log</summary>
    <ol className="mt-1 space-y-1 text-xs text-base-content/75">
