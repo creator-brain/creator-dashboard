@@ -186,7 +186,7 @@ test('Notion profile storage lists both pages, updates the selected row and supp
   }
 })
 
-test('Watch + ChatGPT exchanges loopback consent and analyzes only local frames and transcript', async t => {
+test('ChatGPT plan connects locally for Watch, thumbnails, and text-only script drafting', async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'studio-chatgpt-test-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -231,7 +231,9 @@ test('Watch + ChatGPT exchanges loopback consent and analyzes only local frames 
     })
     assert.equal(url, 'https://api.openai.com/v1/responses')
     inference = JSON.parse(options.body)
-    const delta = !inference.instructions.includes('thumbnail-picks') ? 'Opening hook at 0:02.' : '```thumbnail-picks\n' + JSON.stringify([
+    const delta = inference.instructions.includes('script editor') ? 'Try opening with the result.' :
+      inference.instructions.includes('timestamped script') ? '## Script\n### 0–3s\n**Spoken** My test script.' :
+      !inference.instructions.includes('thumbnail-picks') ? 'Opening hook at 0:02.' : '```thumbnail-picks\n' + JSON.stringify([
       { frame: 99, faceCheck:'no_presenter_face', reason: 'Missing frame' },
       { frame: 2, faceCheck:'eyes_closed', reason:'The product is prominent.' },
       { frame: 3, faceCheck:'face_covered', reason:'Shows how to apply the product.' },
@@ -292,6 +294,17 @@ test('Watch + ChatGPT exchanges loopback consent and analyzes only local frames 
   assert.equal(status.connected, true)
   assert.equal(status.email, 'studio@example.com')
   assert.equal(JSON.stringify(status).includes('token'), false)
+  const draftConnect = await post('chatgpt/connect',{returnTo:'draft'})
+  const draftCookie = draftConnect.headers.get('set-cookie').split(';')[0]
+  const draftSignIn = await draftConnect.json()
+  authorization = new URL(draftSignIn.url).searchParams
+  const draftCallback = await fetch(callback + '&state=' + draftSignIn.draftAttempt,{
+    redirect:'manual',headers:{cookie:draftCookie},
+  })
+  assert.equal(draftCallback.status,303)
+  assert.equal(draftCallback.headers.get('location'),'/api/scripting/chatgpt/draft-connected')
+  const draftStatus = await (await fetch(base+'/api/scripting/chatgpt/status?draftAttempt='+draftSignIn.draftAttempt)).json()
+  assert.equal(draftStatus.signInResult,'ChatGPT connected.')
   const run = await post('watch', { url: reel, mode: 'chatgpt', consent: true })
   assert.equal(run.status, 200)
   const result = await run.json()
@@ -366,6 +379,52 @@ test('Watch + ChatGPT exchanges loopback consent and analyzes only local frames 
   assert.equal(localHistory[0].reference, null)
   assert.deepEqual(localHistory[0].picks, expectedPicks)
   assert.equal((await fetch(new URL(localHistory[0].frames[23].image,base))).status, 200)
+  const profile = await (await post('profile',{name:'Draft creator',identity:'Curious voice',northStar:'Practical takeaways'})).json()
+  const draftRequest = {
+    ai:true,provider:'chatgpt',profileId:profile.id,brief:'My original repair story',
+    analysis:result.analysis,reference:result.reference,style:'Lead with the result',
+  }
+  const callsBeforeConsent = calls.length
+  assert.equal((await post('draft',draftRequest)).status,400)
+  assert.equal(calls.length,callsBeforeConsent)
+  const draftResponse = await post('draft',{...draftRequest,consent:true})
+  assert.equal(draftResponse.status,200)
+  const script = await draftResponse.json()
+  assert.equal(script.mode,'ChatGPT plan')
+  assert.match(script.text,/My test script/)
+  assert.equal(inference.model,'gpt-6.2-sol')
+  assert.equal(inference.store,false)
+  assert.equal(inference.stream,true)
+  assert.equal(inference.input[0].content.length,1)
+  assert.equal(inference.input[0].content[0].type,'input_text')
+  const draftInputs = inference.input[0].content[0].text
+  assert.match(draftInputs,/Curious voice/)
+  assert.match(draftInputs,/Practical takeaways/)
+  assert.match(draftInputs,/My original repair story/)
+  assert.match(draftInputs,/Opening hook/)
+  assert.match(draftInputs,/Lead with the result/)
+  assert.doesNotMatch(draftInputs,/instagram\.com|data:image|Here is the opening hook/)
+  const draftHistory = (await (await fetch(base+'/api/scripting/state')).json()).history[0]
+  assert.deepEqual(draftHistory.output,script)
+  const feedback = {script:script.text,question:'How can I improve the hook?'}
+  const callsBeforeFeedbackConsent = calls.length
+  assert.equal((await post('draft/feedback',feedback)).status,400)
+  assert.equal(calls.length,callsBeforeFeedbackConsent)
+  const firstFeedback = await post('draft/feedback',{...feedback,consent:true})
+  assert.equal(firstFeedback.status,200)
+  const reply = (await firstFeedback.json()).text
+  assert.equal(reply,'Try opening with the result.')
+  const question = 'Can you give me an example?'
+  const conversation = [{question:feedback.question,reply}]
+  const followUp = await post('draft/feedback',{
+    consent:true,script:script.text,question,conversation,profileId:profile.id,reference:result.reference,
+  })
+  assert.equal(followUp.status,200)
+  assert.equal(inference.input[0].content.length,1)
+  assert.deepEqual(JSON.parse(inference.input[0].content[0].text),{script:script.text,conversation,question})
+  assert.equal((await (await fetch(base+'/api/scripting/state')).json()).history[0].id,draftHistory.id)
   assert.equal((await post('chatgpt/disconnect')).status, 200)
+  assert.equal((await post('draft/feedback',{...feedback,consent:true})).status,401)
+  assert.equal((await post('draft',{...draftRequest,consent:true})).status,401)
   assert.equal((await post('watch', { url: reel, mode: 'chatgpt', consent: true })).status, 401)
 })

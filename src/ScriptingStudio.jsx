@@ -35,14 +35,77 @@ function Result({value,empty,limitHeight=true}) {
   </ReactMarkdown>
  </div>
 }
+function ScriptFeedback({draft,connected,connecting,onConnect,onCancelConnect}){
+ const [conversation,setConversation] = useState([])
+ const [question,setQuestion] = useState('')
+ const [sending,setSending] = useState(false)
+ const [error,setError] = useState('')
+ const activeRequest = useRef(null)
+ useEffect(()=>()=>activeRequest.current?.abort(),[])
+
+ async function ask(event) {
+  event.preventDefault()
+  const message = question.trim()
+  if (!message || !connected || activeRequest.current) return
+  const controller = new AbortController()
+  activeRequest.current = controller
+  setSending(true)
+  setError('')
+  try {
+   const result = await api('/scripting/draft/feedback',{
+    method:'POST',
+    body:JSON.stringify({script:draft.text,question:message,conversation:conversation.slice(-6),consent:true}),
+    signal:controller.signal,
+   })
+   if (controller.signal.aborted) return
+   setConversation(turns=>[...turns,{question:message,reply:result.text,model:result.model}])
+   setQuestion('')
+  } catch (problem) {
+   if (!controller.signal.aborted) setError(problem.message)
+  } finally {
+   activeRequest.current = null
+   if (!controller.signal.aborted) setSending(false)
+  }
+ }
+ return <section className="card min-w-0 border border-base-300 bg-base-100" aria-labelledby="script-feedback-title">
+  <div className="card-body min-w-0 p-4">
+   <h2 id="script-feedback-title" className="card-title text-base">Chat about this script</h2>
+   {conversation.map(({question,reply,model},index)=><article key={index} className="space-y-2 border-t border-base-300 py-3">
+    <p className="whitespace-pre-wrap wrap-anywhere text-sm"><strong>You</strong> {question}</p>
+    <Result value={{mode:'ChatGPT',model,text:reply}} limitHeight={false}/>
+   </article>)}
+   {!connected&&<div className="flex flex-wrap items-center gap-2">
+    <button type="button" className="btn btn-outline btn-sm" disabled={connecting}
+     onClick={()=>onConnect(setError)}>{connecting?'Waiting for ChatGPT sign-in…':'Continue with ChatGPT'}</button>
+    {connecting&&<button type="button" className="btn btn-ghost btn-sm" onClick={onCancelConnect}>Cancel sign-in</button>}
+   </div>}
+   <form onSubmit={ask} className="space-y-2">
+    <Field label="Ask for improvements" value={question} onChange={setQuestion} rows={3}
+     maxLength={3000} disabled={sending} placeholder="How could I make the opening hook stronger?"
+     help="Sending shares the current draft, your question, and recent replies with ChatGPT."/>
+    <button type="submit" className="btn btn-primary btn-sm" disabled={!connected||sending||!question.trim()}>
+     {sending?'Waiting for suggestions…':'Send to ChatGPT'}
+    </button>
+   </form>
+   {sending&&<p role="status" className="sr-only">ChatGPT is reviewing your script.</p>}
+   {error&&<div role="alert" className="alert alert-error text-sm">{error}</div>}
+  </div>
+ </section>
+}
 export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessionHistory,initialIdeation}){
  const [state,setState]=useState({profiles:[],history:[],sample:null}),[tab,setTab]=useState('workspace'),[profile,setProfile]=useState(blankProfile),[profileId,setProfileId]=useState(''),[reference,setReference]=useState(()=>({...blankRef,...initialIdeation?.reference})),[brief,setBrief]=useState(initialIdeation?.angle || ''),[style,setStyle]=useState(''),[engine,setEngine]=useState('local'),[consent,setConsent]=useState(false),[analysis,setAnalysis]=useState(initialIdeation?.analysis || null),[draft,setDraft]=useState(null),[busy,setBusy]=useState(''),[notice,setNotice]=useState(''),[err,setErr]=useState('')
  const [draftConsent, setDraftConsent] = useState(false)
  const [draftError, setDraftError] = useState('')
+ const [draftProvider, setDraftProvider] = useState('gemini')
+ const [draftConnecting, setDraftConnecting] = useState(false)
+ const draftSignIn = useRef(null)
  const [watchMode, setWatchMode] = useState(() =>
   new URLSearchParams(window.location.search).get('watch')==='chatgpt' ? 'chatgpt' : 'local')
  const [chatGPT, setChatGPT] = useState(null)
  const chatGPTWatch = !hosted && watchMode === 'chatgpt'
+ const chatGPTDraft = !hosted && draftProvider === 'chatgpt'
+ const draftProviderName = chatGPTDraft ? 'ChatGPT' : 'Gemini'
+ const needsChatGPT = chatGPTWatch || chatGPTDraft || (!hosted&&Boolean(draft?.text))
  const analysisPanel = useRef(null)
  const draftPanel = useRef(null)
  const hasTextEvidence = Boolean(reference.transcript.trim() || reference.observations.trim())
@@ -57,8 +120,9 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
   if (hosted) setSessionHistory(items=>[{id:crypto.randomUUID(),date:new Date().toISOString(),...item},...items.slice(0,19)])
  }
  useEffect(()=>{refresh().catch(e=>setErr(e.message))},[])
+ useEffect(()=>()=>draftSignIn.current?.(),[])
  useEffect(()=>{
-  if (!chatGPTWatch) return
+  if (!needsChatGPT) return
   const controller = new AbortController()
   api('/scripting/chatgpt/status',{signal:controller.signal}).then(status=>{
    if (controller.signal.aborted) return
@@ -71,7 +135,7 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
    }
   }).catch(error=>{if (!controller.signal.aborted) setErr(error.message)})
   return ()=>controller.abort()
- },[chatGPTWatch])
+ },[needsChatGPT])
  const refField=(name)=>(v)=>setReference(prev=>({...prev,[name]:v}));const profileField=(name)=>(v)=>setProfile(prev=>({...prev,[name]:v}));const options={ai:engine==='gemini',consent}
  async function action(name,fn){setBusy(name);setErr('');setNotice('');try{await fn()}catch(e){setErr(e.message)}finally{setBusy('')}}
  async function saveProfile() {
@@ -102,10 +166,79 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
    window.location.assign(url)
   })
  }
+ async function connectDraftChatGPT(reportError=setDraftError) {
+  const popup = window.open('about:blank','_blank','popup,width=580,height=760')
+  reportError('')
+  if (!popup) {
+   reportError('Allow pop-ups for this dashboard, then try connecting ChatGPT again.')
+   return
+  }
+  setDraftConnecting(true)
+  setDraftConsent(false)
+  const controller = new AbortController()
+  let poll
+  let deadline
+  function cleanup() {
+   clearTimeout(poll)
+   clearTimeout(deadline)
+   controller.abort()
+   if (!popup.closed) popup.close()
+   draftSignIn.current = null
+  }
+  draftSignIn.current = cleanup
+  try {
+   const {url,draftAttempt} = await api('/scripting/chatgpt/connect',{
+    method:'POST',body:JSON.stringify({returnTo:'draft'}),signal:controller.signal,
+   })
+   if (controller.signal.aborted) return
+   popup.location.replace(url)
+   async function checkSignIn() {
+    let finished = false
+    try {
+     const query = new URLSearchParams({draftAttempt})
+     const status = await api('/scripting/chatgpt/status?'+query,{signal:controller.signal})
+     if (controller.signal.aborted) return
+     if (status.signInResult) {
+      finished = true
+      setChatGPT(status)
+      if (status.signInResult==='ChatGPT connected.') setNotice(status.signInResult)
+      else reportError(status.signInResult)
+     }
+    } catch (error) {
+     finished = true
+     if (!controller.signal.aborted) reportError(error.message)
+    } finally {
+     if (!controller.signal.aborted) {
+      if (finished) {
+       cleanup()
+       setDraftConnecting(false)
+      } else poll = setTimeout(checkSignIn,750)
+     }
+    }
+   }
+   poll = setTimeout(checkSignIn,750)
+   deadline = setTimeout(()=>{
+    cleanup()
+    setDraftConnecting(false)
+    reportError('ChatGPT sign-in timed out. Try connecting again.')
+   },600_000)
+  } catch (error) {
+   if (!controller.signal.aborted) {
+    cleanup()
+    setDraftConnecting(false)
+    reportError(error.message)
+   }
+  }
+ }
+ function cancelDraftSignIn() {
+  draftSignIn.current?.()
+  setDraftConnecting(false)
+ }
  async function disconnectChatGPT() {
   await action('chatgpt-disconnect',async()=>{
    setChatGPT(await post('chatgpt/disconnect',{}))
    setVideoConsent(false)
+   setDraftConsent(false)
   })
  }
  async function inspectReference() {
@@ -147,7 +280,7 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
    try {
     const result = await post('draft', {
      profileId, brief, style, analysis, reference: referenceSource(reference), useLocalProfile: selectedProfile?.storage==='local',
-     ai, consent: ai && draftConsent,
+     ai, provider: ai ? draftProvider : undefined, consent: ai && (!chatGPTDraft || draftConsent),
     })
     setDraft(result)
     rememberSession({title:brief.slice(0,70),type:'draft',reference:referenceSource(reference),profileId,output:result})
@@ -255,20 +388,43 @@ export default function ScriptingStudio({hosted=false,sessionHistory=[],setSessi
     placeholder="A real experience, lesson or angle. Include facts and the payoff."/>
    <Field label="Style guide / best-script notes (optional)" rows={4} value={style} onChange={setStyle}
     placeholder="Paste relevant tone or style notes."/>
-   <label className="flex items-start gap-2 text-sm">
-    <input type="checkbox" className="checkbox checkbox-sm" checked={draftConsent} disabled={Boolean(busy)}
+   {!hosted&&<label className="block space-y-1.5 text-sm font-medium">Script engine
+    <select className="select select-bordered w-full" value={draftProvider} disabled={Boolean(busy)||draftConnecting}
+     onChange={event=>{setDraftProvider(event.target.value);setDraftConsent(false);setDraftError('')}}>
+     <option value="gemini">Gemini</option>
+     <option value="chatgpt">ChatGPT plan</option>
+    </select>
+   </label>}
+   {chatGPTDraft&&<div className="flex flex-wrap items-center gap-2 text-sm">
+    {chatGPT?.connected&&<span>{chatGPT.email ? 'Connected as '+chatGPT.email : 'ChatGPT connected'}</span>}
+    <button type="button" className="btn btn-outline btn-xs" disabled={Boolean(busy)||draftConnecting}
+     onClick={()=>connectDraftChatGPT()}>
+     {draftConnecting?'Waiting for ChatGPT sign-in…':chatGPT?.connected?'Reconnect ChatGPT':'Continue with ChatGPT'}
+    </button>
+    {draftConnecting&&<button type="button" className="btn btn-ghost btn-xs" onClick={cancelDraftSignIn}>Cancel sign-in</button>}
+   </div>}
+   {chatGPTDraft?<label className="flex items-start gap-2 text-sm">
+    <input type="checkbox" className="checkbox checkbox-sm" checked={draftConsent}
+     disabled={Boolean(busy)||draftConnecting||(chatGPTDraft&&!chatGPT?.connected)}
      onChange={event=>setDraftConsent(event.target.checked)}/>
-    <span>Allow Gemini to use the reference analysis, saved brand profile, brief, and style notes to write the script.</span>
-   </label>
+    <span>Allow ChatGPT to use the reference analysis, saved brand profile, brief, and style notes to write the script.</span>
+   </label>:<p id="gemini-draft-disclosure" className="text-xs text-base-content/70">
+    Generating a script sends the reference analysis, saved brand profile, brief, and style notes to Gemini.
+   </p>}
    {!canDraft&&<p className="text-xs text-base-content/65">Complete a reference analysis, choose a brand profile, and enter a brief to draft.</p>}
-   <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(busy)||!canDraft||!draftConsent}
-    onClick={()=>generateDraft(true)}>{busy==='draft'?'Writing with Gemini…':'Generate AI script'}</button>
+   <button type="button" className="btn btn-primary btn-sm"
+    aria-describedby={chatGPTDraft?undefined:'gemini-draft-disclosure'}
+    disabled={Boolean(busy)||!canDraft||draftConnecting||(chatGPTDraft&&(!chatGPT?.connected||!draftConsent))}
+    onClick={()=>generateDraft(true)}>{busy==='draft'?'Writing with '+draftProviderName+'…':'Generate AI script'}</button>
    <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(busy)||!canDraft}
     onClick={()=>generateDraft(false)}>{busy==='outline'?'Creating outline…':'Create local outline'}</button>
    {draftError&&<div role="alert" className="alert alert-error text-sm"><AlertCircle size={16}/>{draftError}</div>}
   </div>
  </div></div>
- <div ref={draftPanel} className="card bg-base-100 border border-base-300"><div className="card-body p-4"><div className="flex justify-between items-center flex-wrap"><h2 className="card-title text-base">Generated script</h2><div className="flex gap-2"><button className="btn btn-ghost btn-xs" disabled={!draft} onClick={()=>copy(draft)}><Copy size={13}/>Copy Markdown</button><button className="btn btn-outline btn-xs" disabled={!draft} onClick={exportDraft}><Download size={13}/>Export .md</button></div></div><Result value={draft} empty={busy==='draft'?'Gemini is writing from your reference analysis, brand profile, and brief.':'Your generated script or local outline will appear here.'}/></div></div></>}
+ <div ref={draftPanel} className="card bg-base-100 border border-base-300"><div className="card-body p-4"><div className="flex justify-between items-center flex-wrap"><h2 className="card-title text-base">Generated script</h2><div className="flex gap-2"><button className="btn btn-ghost btn-xs" disabled={!draft} onClick={()=>copy(draft)}><Copy size={13}/>Copy Markdown</button><button className="btn btn-outline btn-xs" disabled={!draft} onClick={exportDraft}><Download size={13}/>Export .md</button></div></div><Result value={draft} empty={busy==='draft'?draftProviderName+' is writing from your reference analysis, brand profile, and brief.':'Your generated script or local outline will appear here.'}/></div></div>
+ {!hosted&&draft?.text&&<ScriptFeedback draft={draft} connected={chatGPT?.connected} connecting={draftConnecting}
+  onConnect={connectDraftChatGPT} onCancelConnect={cancelDraftSignIn}/>}
+ </>}
  {tab==='profiles'&&<div className="card bg-base-100 border border-base-300 max-w-4xl">
   <div className="card-body">
    <div className="flex flex-wrap justify-between items-center gap-2">
